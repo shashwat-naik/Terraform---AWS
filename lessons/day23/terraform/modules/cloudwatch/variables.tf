@@ -1,4 +1,9 @@
 
+variable "aws_region" {
+  description = "AWS region where CloudWatch resources are configured"
+  type        = string
+}
+
 variable "project_name" {
   description = "Name of the project"
   type        = string
@@ -26,11 +31,6 @@ variable "critical_topic_arn" {
 
 variable "performance_topic_arn" {
   description = "SNS topic ARN for performance alerts"
-  type        = string
-}
-
-variable "logs_topic_arn" {
-  description = "SNS topic ARN for log-based alerts"
   type        = string
 }
 

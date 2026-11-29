@@ -1,7 +1,7 @@
 
-# ----------------------------------------
+# --------------------------------------------------
 # Lambda Execution Role
-# ----------------------------------------
+# --------------------------------------------------
 
 resource "aws_iam_role" "lambda_execution_role" {
   name = "${var.function_name}-execution-role"
@@ -25,9 +25,9 @@ resource "aws_iam_role" "lambda_execution_role" {
   tags = var.tags
 }
 
-# ----------------------------------------
-# Lambda CloudWatch Logging Policy
-# ----------------------------------------
+# --------------------------------------------------
+# CloudWatch Logging Permissions
+# --------------------------------------------------
 
 resource "aws_iam_role_policy" "lambda_logging" {
   name = "${var.function_name}-logging-policy"
@@ -45,15 +45,15 @@ resource "aws_iam_role_policy" "lambda_logging" {
           "logs:PutLogEvents"
         ]
 
-        Resource = "*"
+        Resource = "${aws_cloudwatch_log_group.lambda_logs.arn}:*"
       }
     ]
   })
 }
 
-# ----------------------------------------
-# Lambda S3 Access Policy
-# ----------------------------------------
+# --------------------------------------------------
+# S3 Access Permissions
+# --------------------------------------------------
 
 resource "aws_iam_role_policy" "lambda_s3_access" {
   name = "${var.function_name}-s3-policy"
@@ -86,21 +86,9 @@ resource "aws_iam_role_policy" "lambda_s3_access" {
   })
 }
 
-# ----------------------------------------
-# Pillow Lambda Layer
-# ----------------------------------------
-
-resource "aws_lambda_layer_version" "pillow_layer" {
-  filename            = var.layer_zip_path
-  layer_name          = "${var.function_name}-pillow-layer"
-  compatible_runtimes = [var.runtime]
-
-  source_code_hash = filebase64sha256(var.layer_zip_path)
-}
-
-# ----------------------------------------
-# Lambda CloudWatch Log Group
-# ----------------------------------------
+# --------------------------------------------------
+# CloudWatch Log Group
+# --------------------------------------------------
 
 resource "aws_cloudwatch_log_group" "lambda_logs" {
   name              = "/aws/lambda/${var.function_name}"
@@ -109,9 +97,22 @@ resource "aws_cloudwatch_log_group" "lambda_logs" {
   tags = var.tags
 }
 
-# ----------------------------------------
+# --------------------------------------------------
+# Pillow Lambda Layer
+# --------------------------------------------------
+
+resource "aws_lambda_layer_version" "pillow_layer" {
+  filename   = var.layer_zip_path
+  layer_name = "${var.function_name}-pillow-layer"
+
+  compatible_runtimes = [var.runtime]
+
+  source_code_hash = filebase64sha256(var.layer_zip_path)
+}
+
+# --------------------------------------------------
 # Lambda Function
-# ----------------------------------------
+# --------------------------------------------------
 
 resource "aws_lambda_function" "image_processor" {
   function_name = var.function_name
@@ -126,14 +127,16 @@ resource "aws_lambda_function" "image_processor" {
   memory_size = var.memory_size
   timeout     = var.timeout
 
+  architectures = ["x86_64"]
+
   layers = [
     aws_lambda_layer_version.pillow_layer.arn
   ]
 
   environment {
     variables = {
-      UPLOAD_BUCKET_NAME    = split(":", var.upload_bucket_arn)[5]
-      PROCESSED_BUCKET_NAME = split(":", var.processed_bucket_arn)[5]
+      UPLOAD_BUCKET_NAME    = var.upload_bucket_name
+      PROCESSED_BUCKET_NAME = var.processed_bucket_name
 
       MAX_IMAGE_SIZE_MB   = tostring(var.max_image_size_mb)
       MAX_IMAGE_DIMENSION = tostring(var.max_image_dimension)

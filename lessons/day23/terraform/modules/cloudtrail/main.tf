@@ -1,12 +1,24 @@
 
-# Generate a unique suffix for the CloudTrail log bucket
+# --------------------------------------------------
+# AWS Account Information
+# --------------------------------------------------
+
+data "aws_caller_identity" "current" {}
+
+# --------------------------------------------------
+# Generate Unique Suffix
+# --------------------------------------------------
+
 resource "random_id" "cloudtrail_suffix" {
   count = var.enable_data_events ? 1 : 0
 
   byte_length = 4
 }
 
-# Dedicated CloudTrail log bucket
+# --------------------------------------------------
+# Dedicated CloudTrail Log Bucket
+# --------------------------------------------------
+
 resource "aws_s3_bucket" "cloudtrail_logs" {
   count = var.enable_data_events ? 1 : 0
 
@@ -17,7 +29,10 @@ resource "aws_s3_bucket" "cloudtrail_logs" {
   })
 }
 
-# Block public access to CloudTrail log bucket
+# --------------------------------------------------
+# Block Public Access
+# --------------------------------------------------
+
 resource "aws_s3_bucket_public_access_block" "cloudtrail_logs" {
   count = var.enable_data_events ? 1 : 0
 
@@ -29,7 +44,24 @@ resource "aws_s3_bucket_public_access_block" "cloudtrail_logs" {
   restrict_public_buckets = true
 }
 
-# Enable encryption on CloudTrail log bucket
+# --------------------------------------------------
+# Disable ACLs
+# --------------------------------------------------
+
+resource "aws_s3_bucket_ownership_controls" "cloudtrail_logs" {
+  count = var.enable_data_events ? 1 : 0
+
+  bucket = aws_s3_bucket.cloudtrail_logs[0].id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+# --------------------------------------------------
+# Server-Side Encryption
+# --------------------------------------------------
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "cloudtrail_logs" {
   count = var.enable_data_events ? 1 : 0
 
@@ -42,7 +74,35 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "cloudtrail_logs" 
   }
 }
 
-# Allow CloudTrail to write logs into the bucket
+# --------------------------------------------------
+# CloudTrail Bucket Lifecycle
+# --------------------------------------------------
+
+resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail_logs" {
+  count = var.enable_data_events ? 1 : 0
+
+  bucket = aws_s3_bucket.cloudtrail_logs[0].id
+
+  rule {
+    id     = "expire-old-cloudtrail-logs"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      days = 90
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+}
+
+# --------------------------------------------------
+# CloudTrail Bucket Policy
+# --------------------------------------------------
+
 resource "aws_s3_bucket_policy" "cloudtrail_logs" {
   count = var.enable_data_events ? 1 : 0
 
@@ -62,6 +122,12 @@ resource "aws_s3_bucket_policy" "cloudtrail_logs" {
 
         Action   = "s3:GetBucketAcl"
         Resource = aws_s3_bucket.cloudtrail_logs[0].arn
+
+        Condition = {
+          StringEquals = {
+            "aws:SourceArn" = "arn:aws:cloudtrail:${var.aws_region}:${data.aws_caller_identity.current.account_id}:trail/${var.project_name}-${var.environment}-trail"
+          }
+        }
       },
       {
         Sid    = "AWSCloudTrailWrite"
@@ -71,13 +137,13 @@ resource "aws_s3_bucket_policy" "cloudtrail_logs" {
           Service = "cloudtrail.amazonaws.com"
         }
 
-        Action = "s3:PutObject"
-
-        Resource = "${aws_s3_bucket.cloudtrail_logs[0].arn}/AWSLogs/*"
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.cloudtrail_logs[0].arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"
 
         Condition = {
           StringEquals = {
             "s3:x-amz-acl" = "bucket-owner-full-control"
+            "aws:SourceArn" = "arn:aws:cloudtrail:${var.aws_region}:${data.aws_caller_identity.current.account_id}:trail/${var.project_name}-${var.environment}-trail"
           }
         }
       }
@@ -85,7 +151,10 @@ resource "aws_s3_bucket_policy" "cloudtrail_logs" {
   })
 }
 
-# CloudTrail trail
+# --------------------------------------------------
+# CloudTrail Trail
+# --------------------------------------------------
+
 resource "aws_cloudtrail" "image_processing" {
   count = var.enable_data_events ? 1 : 0
 
@@ -112,6 +181,10 @@ resource "aws_cloudtrail" "image_processing" {
   tags = var.tags
 
   depends_on = [
-    aws_s3_bucket_policy.cloudtrail_logs
+    aws_s3_bucket_policy.cloudtrail_logs,
+    aws_s3_bucket_public_access_block.cloudtrail_logs,
+    aws_s3_bucket_ownership_controls.cloudtrail_logs,
+    aws_s3_bucket_server_side_encryption_configuration.cloudtrail_logs,
+    aws_s3_bucket_lifecycle_configuration.cloudtrail_logs
   ]
 }

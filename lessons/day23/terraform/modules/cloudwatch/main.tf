@@ -1,5 +1,8 @@
 
-# Metric filter: Lambda processing errors
+# --------------------------------------------------
+# Metric Filter: Lambda Processing Errors
+# --------------------------------------------------
+
 resource "aws_cloudwatch_log_metric_filter" "processing_errors" {
   name           = "${var.project_name}-${var.environment}-processing-errors"
   log_group_name = var.lambda_log_group_name
@@ -13,7 +16,10 @@ resource "aws_cloudwatch_log_metric_filter" "processing_errors" {
   }
 }
 
-# Metric filter: Oversized image warnings
+# --------------------------------------------------
+# Metric Filter: Large Image Warnings
+# --------------------------------------------------
+
 resource "aws_cloudwatch_log_metric_filter" "large_images" {
   name           = "${var.project_name}-${var.environment}-large-images"
   log_group_name = var.lambda_log_group_name
@@ -27,10 +33,13 @@ resource "aws_cloudwatch_log_metric_filter" "large_images" {
   }
 }
 
-# Critical alarm: Image processing errors
+# --------------------------------------------------
+# Critical Alarm: Processing Errors
+# --------------------------------------------------
+
 resource "aws_cloudwatch_metric_alarm" "processing_errors" {
   alarm_name        = "${var.project_name}-${var.environment}-processing-errors"
-  alarm_description = "Triggers when image processing errors are detected."
+  alarm_description = "Triggers when one or more image processing errors are detected within one minute."
 
   namespace   = "${var.project_name}/${var.environment}"
   metric_name = "ImageProcessingErrors"
@@ -50,10 +59,13 @@ resource "aws_cloudwatch_metric_alarm" "processing_errors" {
   tags = var.tags
 }
 
-# Performance alarm: Large image uploads
+# --------------------------------------------------
+# Performance Alarm: Large Images
+# --------------------------------------------------
+
 resource "aws_cloudwatch_metric_alarm" "large_images" {
   alarm_name        = "${var.project_name}-${var.environment}-large-images"
-  alarm_description = "Triggers when five or more large images are detected within five minutes."
+  alarm_description = "Triggers when five or more large-image detections occur within five minutes."
 
   namespace   = "${var.project_name}/${var.environment}"
   metric_name = "LargeImagesDetected"
@@ -73,8 +85,10 @@ resource "aws_cloudwatch_metric_alarm" "large_images" {
   tags = var.tags
 }
 
+# --------------------------------------------------
+# CloudWatch Dashboard
+# --------------------------------------------------
 
-# CloudWatch monitoring dashboard
 resource "aws_cloudwatch_dashboard" "image_processing" {
   dashboard_name = "${var.project_name}-${var.environment}-dashboard"
 
@@ -89,8 +103,9 @@ resource "aws_cloudwatch_dashboard" "image_processing" {
 
         properties = {
           title  = "Lambda Invocations and Errors"
-          region = "ap-southeast-2"
+          region = var.aws_region
           period = 300
+          stat   = "Sum"
 
           metrics = [
             ["AWS/Lambda", "Invocations", "FunctionName", var.lambda_function_name],
@@ -107,8 +122,9 @@ resource "aws_cloudwatch_dashboard" "image_processing" {
 
         properties = {
           title  = "Lambda Execution Duration"
-          region = "ap-southeast-2"
+          region = var.aws_region
           period = 300
+          stat   = "Average"
 
           metrics = [
             ["AWS/Lambda", "Duration", "FunctionName", var.lambda_function_name]
@@ -124,8 +140,9 @@ resource "aws_cloudwatch_dashboard" "image_processing" {
 
         properties = {
           title  = "Image Processing Errors"
-          region = "ap-southeast-2"
+          region = var.aws_region
           period = 300
+          stat   = "Sum"
 
           metrics = [
             [
@@ -144,8 +161,9 @@ resource "aws_cloudwatch_dashboard" "image_processing" {
 
         properties = {
           title  = "Large Images Detected"
-          region = "ap-southeast-2"
+          region = var.aws_region
           period = 300
+          stat   = "Sum"
 
           metrics = [
             [
